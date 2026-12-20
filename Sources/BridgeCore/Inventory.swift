@@ -5,7 +5,7 @@ public struct Scanner: Sendable {
     public init(_ locations: Locations = .local()) { self.locations = locations }
     private var files: FileManager { .default }
 
-    public func scan(only requestedID: String? = nil) throws -> Inventory {
+    public func scan(only requestedID: String? = nil, adapting: Bool = false) throws -> Inventory {
         let base = locations.claude
         let installed = base.appending(path: "plugins/installed_plugins.json")
         let preferences = base.appending(path: "settings.json")
@@ -93,6 +93,9 @@ public struct Scanner: Sendable {
                         } catch { warnings.append("無法載入 \(doc)。") }
                     }
                 }
+                if adapting && entries.isEmpty && warnings.isEmpty {
+                    entries = ManualAdapter.discover(root: root, plugin: parts[0], manifest: manifest).map(\.entry)
+                }
             } else if active {
                 warnings.append("找不到原始外掛資料夾。")
             }
@@ -149,12 +152,15 @@ public struct Scanner: Sendable {
         return try Markdown(String(contentsOf: url, encoding: .utf8))
     }
 
-    public func render(id: String, entry: String) throws -> String {
-        let inventory = try scan(only: id)
+    public func render(id: String, entry: String, adapting: Bool = false, executable: URL? = nil) throws -> String {
+        let inventory = try scan(only: id, adapting: adapting)
         guard let source = inventory.plugins.first(where: { $0.id == id }), source.enabled,
             let root = inventory.roots[id], let item = source.entries.first(where: { $0.name == entry })
         else {
             throw BridgeError("此入口已停用或不存在。請重新同步 CC2Codex。")
+        }
+        if item.kind.isAdapter && item.kind != .agent {
+            return ManualAdapter.guide(source: id, entry: item, executable: executable)
         }
         let file = root.appending(path: item.relativePath)
         let document = try Self.markdown(file)
@@ -170,6 +176,7 @@ public struct Scanner: Sendable {
             AskUserQuestion 改用直接詢問，TaskCreate 和 TaskUpdate 改用目前可用的工作計畫。
             未獲授權時不啟動子代理、掛鉤、MCP 或內嵌 shell。功能不可用時說明限制，不捏造執行結果。
             """
-        return context + "\n\n---\n\n" + document.body
+        let role = item.kind == .agent ? "本入口只使用角色的文字指引，不要自動委派、執行審查或擴大工具權限。\n" : ""
+        return role + context + "\n\n---\n\n" + document.body
     }
 }

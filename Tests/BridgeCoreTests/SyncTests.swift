@@ -4,6 +4,30 @@ import Testing
 @testable import BridgeCore
 
 struct SyncTests {
+    @Test func overlappingSyncIsRejectedButNextSyncCanStartWithAnInheritedDescriptor() throws {
+        let f = Fixture()
+        try f.add()
+        let first = try StoreLock(f.locations.store)
+        let otherDescriptor = dup(first.fd)
+        defer { if otherDescriptor >= 0 { close(otherDescriptor) } }
+        #expect(throws: BridgeError.self) { try f.engine.sync() }
+        #expect(f.fake.operations.isEmpty)
+        first.release()
+        try #require(otherDescriptor >= 0)
+        let result = try f.engine.sync()
+        #expect(result.dashboard.verifiedCount == 1)
+    }
+
+    @Test func consecutivePauseAndResumeDoesNotLeaveLocksBehind() throws {
+        let f = Fixture()
+        try f.add()
+        for _ in 1...15 {
+            _ = try f.engine.sync(pausing: "paper@examples")
+            let restored = try f.engine.sync(resuming: "paper@examples")
+            #expect(restored.dashboard.verifiedCount == 1)
+        }
+    }
+
     @Test func dryRunDoesNotModifyAnything() throws {
         let f = Fixture()
         try f.add()

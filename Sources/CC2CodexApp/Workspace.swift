@@ -7,6 +7,7 @@ enum SectionFilter: String, CaseIterable, Identifiable {
     case all = "所有外掛"
     case ready = "已連結"
     case waiting = "待同步"
+    case adapted = "額外指令"
     case extra = "需另外設定"
     case disabled = "已停用"
     var id: Self { self }
@@ -15,6 +16,7 @@ enum SectionFilter: String, CaseIterable, Identifiable {
         case .all: "square.grid.2x2"
         case .ready: "checkmark.circle"
         case .waiting: "arrow.triangle.2.circlepath"
+        case .adapted: "hand.raised"
         case .extra: "slider.horizontal.3"
         case .disabled: "pause.circle"
         }
@@ -24,6 +26,7 @@ enum SectionFilter: String, CaseIterable, Identifiable {
         case .all: true
         case .ready: row.linked
         case .waiting: row.connection == .available
+        case .adapted: row.isAdapted
         case .extra: row.connection == .missing || row.connection == .pending
         case .disabled: row.connection == .disabled || row.connection == .paused
         }
@@ -46,6 +49,37 @@ final class Workspace {
     var filter: SectionFilter = .all
     var marketplace: String?
     var search = ""
+    @ObservationIgnored private var monitor: ChangeMonitor?
+    @ObservationIgnored private var pendingChange = false
+    var options: BridgeOptions { snapshot?.options ?? BridgeOptions() }
+    func start() {
+        if monitor == nil {
+            monitor = ChangeMonitor(locations: engine.locations) { [weak self] source, catalog in
+                guard let self, source || catalog else { return }
+                if self.busy {
+                    self.pendingChange = true
+                    return
+                }
+                self.refresh()
+            }
+        }
+        monitor?.start(watchClaude: (try? engine.preferences().autoSync) == true)
+        refresh()
+    }
+    func stopWatching() {
+        monitor?.stop()
+        monitor = nil
+    }
+    func setWatch(_ value: Bool) {
+        var changed = options
+        changed.autoSync = value
+        operation(.configure(changed))
+    }
+    func setAdapters(_ value: Bool) {
+        var changed = options
+        changed.manualAdapters = value
+        operation(.configure(changed))
+    }
 
     init(engine: Engine? = nil) {
         let helper = Bundle.main.bundleURL.appending(path: "Contents/Helpers/cc2codex")
@@ -82,6 +116,7 @@ final class Workspace {
     func disconnect() { operation(.disconnect) }
     private enum Operation: Sendable, Equatable {
         case read, sync
+        case configure(BridgeOptions)
         case pause(String)
         case resume(String)
         case disconnect
@@ -110,6 +145,9 @@ final class Workspace {
                     case .disconnect:
                         try engine.disconnect(progress: listener)
                         return (try engine.dashboard(), "已取消本工具建立的連結")
+                    case .configure(let options):
+                        let report = try engine.sync(options: options, progress: listener)
+                        return (report.dashboard, "已儲存同步設定")
                     case .sync, .pause, .resume:
                         var pause: String?
                         var resume: String?
@@ -122,6 +160,7 @@ final class Workspace {
                 }.value
                 let firstRun = snapshot == nil
                 snapshot = data
+                monitor?.start(watchClaude: data.options.autoSync)
                 if let marketplace, !markets.contains(marketplace) { self.marketplace = nil }
                 if firstRun && selection == nil {
                     selection = all.first(where: { $0.source.name == "harness-devtools" })?.id
@@ -136,7 +175,18 @@ final class Workspace {
             progress = nil
             writing = false
             busy = false
-            if quitWhenFinished { NSApp.reply(toApplicationShouldTerminate: true) }
+            if quitWhenFinished {
+                NSApp.reply(toApplicationShouldTerminate: true)
+                return
+            }
+            if pendingChange {
+                pendingChange = false
+                refresh()
+            } else if action == .read, self.error == nil, options.autoSync, canSync,
+                let data = snapshot, data.pendingChanges > 0
+            {
+                synchronize()
+            }
         }
     }
 }

@@ -53,7 +53,16 @@ struct PluginDetail: View {
                 }
                 Text(row.reason).font(.callout).foregroundStyle(.secondary).fixedSize(
                     horizontal: false, vertical: true)
-                if !row.source.components.isEmpty {
+                if row.isAdapted {
+                    Divider()
+                    if row.source.entries.contains(where: { $0.kind.needsPermission }) {
+                        Label("每次執行前會詢問，取消就不啟動。", systemImage: "hand.raised.fill")
+                            .foregroundStyle(.secondary).font(.callout)
+                    } else {
+                        Text("只會讀取文字指引或執行替代計算，不載入原始模組。")
+                            .foregroundStyle(.secondary).font(.callout)
+                    }
+                } else if !row.source.components.isEmpty {
                     Divider()
                     Text("未自動啟用　\(row.source.components.map(\.rawValue).joined(separator:"、"))")
                         .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
@@ -66,14 +75,14 @@ struct PluginDetail: View {
                 Spacer()
                 VStack(spacing: 10) {
                     Image(systemName: row.connection.symbol).font(.largeTitle).foregroundStyle(row.connection.tint)
-                    Text(row.connection == .disabled ? "外掛已停用" : "沒有可轉接的入口").font(.headline)
+                    Text(row.connection == .disabled ? "外掛已停用" : "目前沒有可用指令").font(.headline)
                     Text(emptyMessage).foregroundStyle(.secondary).multilineTextAlignment(.center)
                         .frame(maxWidth: 320).fixedSize(horizontal: false, vertical: true)
                 }.frame(maxWidth: .infinity)
                 Spacer()
             } else {
                 HStack {
-                    Text("技能與命令").font(.headline)
+                    Text(row.isAdapted ? "額外指令" : "技能與命令").font(.headline)
                     Spacer()
                     if row.source.entries.contains(where: { $0.kind == .command }) {
                         Picker("類別", selection: $filter) {
@@ -98,8 +107,8 @@ struct PluginDetail: View {
                                     Text(invocation).font(.system(.callout, design: .monospaced).weight(.medium))
                                         .textSelection(.enabled).lineLimit(3)
                                     Spacer(minLength: 2)
-                                    if entry.kind == .command {
-                                        Text("命令").font(.caption).foregroundStyle(.secondary)
+                                    if entry.kind != .skill {
+                                        Text(entry.kind.label).font(.caption).foregroundStyle(.secondary)
                                     }
                                     Button {
                                         NSPasteboard.general.clearContents()
@@ -120,7 +129,7 @@ struct PluginDetail: View {
                             Divider()
                         }
                         if entries.isEmpty {
-                            ContentUnavailableView("沒有符合的入口", systemImage: "magnifyingglass")
+                            ContentUnavailableView("找不到相符的指令", systemImage: "magnifyingglass")
                         }
                     }.padding(.horizontal, 24)
                 }
@@ -138,7 +147,7 @@ struct PluginDetail: View {
         switch row.connection {
         case .disabled: "請先在來源啟用，重新整理後再同步。"
         case .missing: "請用 Claude Code 確認是否已成功安裝，再重新整理。"
-        default: "這個外掛需要其他執行環境。CC2Codex 不會把它當成已經可以使用的技能。"
+        default: "若已開啟「替外掛補上 Codex 指令」，這個外掛可能需要其他工具，或使用了尚未支援的格式。"
         }
     }
 }

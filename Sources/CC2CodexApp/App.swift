@@ -9,10 +9,10 @@ struct CC2CodexApp: App {
     var body: some Scene {
         Window("CC2Codex", id: "main") {
             MainWindow(model: model)
-                .frame(minWidth: 950, minHeight: 590)
+                .frame(minWidth: 950, minHeight: 640)
                 .task {
                     delegate.model = model
-                    model.refresh()
+                    model.start()
                 }
         }
         .defaultSize(width: 1168, height: 736)
@@ -33,6 +33,7 @@ struct CC2CodexApp: App {
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
     weak var model: Workspace?
+    func applicationWillTerminate(_ notification: Notification) { model?.stopWatching() }
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         guard let model, model.writing else { return .terminateNow }
         model.quitWhenFinished = true

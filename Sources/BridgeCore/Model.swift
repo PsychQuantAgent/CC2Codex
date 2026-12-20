@@ -59,8 +59,33 @@ public enum Component: String, Codable, CaseIterable, Sendable {
     case dependencies = "外掛相依性"
 }
 
+public struct BridgeOptions: Codable, Equatable, Sendable {
+    public var autoSync: Bool
+    public var manualAdapters: Bool
+
+    public init(autoSync: Bool = false, manualAdapters: Bool = false) {
+        self.autoSync = autoSync
+        self.manualAdapters = manualAdapters
+    }
+}
+
 public struct Entry: Codable, Identifiable, Equatable, Sendable {
-    public enum Kind: String, Codable, Sendable { case skill, command }
+    public enum Kind: String, Codable, Sendable {
+        case skill, command, agent, mcp, hook, lsp, utility
+        public var isAdapter: Bool { self != .skill && self != .command }
+        public var needsPermission: Bool { [.mcp, .hook, .lsp].contains(self) }
+        public var label: String {
+            switch self {
+            case .skill: "技能"
+            case .command: "命令"
+            case .agent: "角色指引"
+            case .mcp: "MCP"
+            case .hook: "手動掛鉤"
+            case .lsp: "語言工具"
+            case .utility: "替代指令"
+            }
+        }
+    }
     public var id: String { name }
     public let name: String
     public let kind: Kind

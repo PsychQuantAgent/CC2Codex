@@ -29,8 +29,8 @@ public struct Engine: Sendable {
     }
 
     public func dashboard() throws -> Dashboard {
-        let inventory = try Scanner(locations).scan()
         let registry = try CatalogWriter.registry(at: locations.catalog)
+        let inventory = try Scanner(locations).scan(adapting: registry.preferences.manualAdapters)
         let state: CodexState
         do {
             state = try client.inspect()
@@ -63,17 +63,24 @@ public struct Engine: Sendable {
     public func render(id: String, entry: String) throws -> String {
         let registry = try CatalogWriter.registry(at: locations.catalog)
         guard !registry.excluded.contains(id) else { throw BridgeError("已暫停此來源。") }
-        return try Scanner(locations).render(id: id, entry: entry)
+        return try Scanner(locations).render(
+            id: id, entry: entry, adapting: registry.preferences.manualAdapters, executable: tool)
+    }
+
+    public func preferences() throws -> BridgeOptions {
+        try CatalogWriter.registry(at: locations.catalog).preferences
     }
 
     public func sync(
-        pausing: String? = nil, resuming: String? = nil,
+        pausing: String? = nil, resuming: String? = nil, options: BridgeOptions? = nil,
         progress: ProgressSink = { _, _, _ in }
     ) throws -> SyncReport {
         let lock = try StoreLock(locations.store)
         defer { lock.release() }
-        let inventory = try Scanner(locations).scan()
         let previous = try CatalogWriter.registry(at: locations.catalog)
+        var requested = previous
+        requested.options = options ?? previous.preferences
+        let inventory = try Scanner(locations).scan(adapting: requested.preferences.manualAdapters)
         let before = try client.inspect()
         try verifyOwnership(before, registry: previous)
         guard !inventory.plugins.isEmpty || previous.records.isEmpty else {
@@ -85,8 +92,21 @@ public struct Engine: Sendable {
         }
         if let pausing { excluded.insert(pausing) }
         if let resuming { excluded.remove(resuming) }
-        let plan = Plan(inventory: inventory, state: before, registry: previous, tool: tool, excluded: excluded)
-        if plan.changes.isEmpty && plan.removals.isEmpty && before.catalog != nil && previous.excluded == excluded {
+        let plan = Plan(inventory: inventory, state: before, registry: requested, tool: tool, excluded: excluded)
+        // 只關閉自動同步時保留所有既有連結，尚未套用的差異等使用者按下同步。
+        if let options, !options.autoSync, options.manualAdapters == previous.preferences.manualAdapters,
+            pausing == nil, resuming == nil
+        {
+            if previous.preferences.autoSync {
+                let marker = locations.catalog.appending(path: CatalogWriter.marker)
+                try JSONEncoder().encode(requested).write(to: marker, options: .atomic)
+            }
+            return SyncReport(
+                dashboard: plan.dashboard, installed: 0, removed: 0, changed: previous.preferences.autoSync)
+        }
+        if requested.preferences == previous.preferences && plan.changes.isEmpty && plan.removals.isEmpty
+            && before.catalog != nil && previous.excluded == excluded
+        {
             return SyncReport(dashboard: plan.dashboard, installed: 0, removed: 0, changed: false)
         }
 
@@ -198,7 +218,7 @@ public struct Engine: Sendable {
     }
 }
 
-private struct StoreLock {
+struct StoreLock {
     let fd: Int32
     init(_ root: URL) throws {
         guard !root.isLink else { throw BridgeError("管理目錄不能是符號連結。") }
@@ -212,5 +232,9 @@ private struct StoreLock {
             throw BridgeError("CC2Codex 正在同步，請稍後再試。")
         }
     }
-    func release() { close(fd) }
+    func release() {
+        // 其他程序若短暫持有同一檔案的描述符，單靠 close 會讓下一次同步誤判為使用中。
+        while flock(fd, LOCK_UN) != 0 && errno == EINTR {}
+        close(fd)
+    }
 }

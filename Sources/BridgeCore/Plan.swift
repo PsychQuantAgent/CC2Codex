@@ -18,6 +18,7 @@ public struct PluginView: Identifiable, Codable, Sendable {
     public let native: Set<String>
     public let verified: Set<String>
     public let reason: String
+    public var isAdapted: Bool { source.entries.contains { $0.kind.isAdapter } }
     public var canPause: Bool { [.available, .connected, .paused].contains(connection) }
     public var verifiedCount: Int { verified.count + native.count }
     public var linked: Bool { connection == .connected || connection == .native }
@@ -30,6 +31,8 @@ public struct PluginView: Identifiable, Codable, Sendable {
 
 public struct Dashboard: Codable, Sendable {
     public let items: [PluginView]
+    public let options: BridgeOptions
+    public var adapterCount: Int { items.filter { $0.linked && $0.isAdapted }.count }
     public let managerEnabled: Bool
     public let pendingRemoval: Int
     public let codexReady: Bool
@@ -41,6 +44,9 @@ public struct Dashboard: Codable, Sendable {
     public var pendingChanges: Int { items.filter { $0.connection == .available }.count + pendingRemoval }
     public var verifiedCount: Int { items.map(\.verifiedCount).reduce(0, +) }
     public var entryCount: Int { items.map { $0.source.entries.count }.reduce(0, +) }
+    public var extraCommands: Int {
+        items.filter { $0.linked && $0.isAdapted }.map(\.verifiedCount).reduce(0, +)
+    }
     public var manualCount: Int { items.filter { $0.connection == .pending || $0.connection == .missing }.count }
     public var blocked: Int { items.filter { !$0.source.components.isEmpty }.count }
 }
@@ -57,6 +63,8 @@ struct Registry: Codable, Equatable, Sendable {
     var excluded: Set<String> = []
     var updated: Date?
     var tool: String = ""
+    var options: BridgeOptions?
+    var preferences: BridgeOptions { options ?? BridgeOptions() }
 }
 
 struct PackagePlan: Sendable {
@@ -149,7 +157,7 @@ struct Plan: Sendable {
                 reason = "已在 Codex 停用，保持原狀。"
             } else if names.isEmpty {
                 status = .pending
-                reason = "沒有可直接轉接的技能或命令。"
+                reason = "這個外掛沒有現成的技能或命令。"
             } else if transferable.isEmpty {
                 status = .native
                 reason = "沿用 Codex 已載入的原生外掛。"
@@ -162,7 +170,11 @@ struct Plan: Sendable {
                 append(pkg)
                 let ready = !changed.contains { $0.alias == alias }
                 status = ready ? .connected : .available
-                reason = ready ? "Codex 已載入，叫用時會讀取目前的原始檔。" : "同步後即可在 Codex 叫用。"
+                if source.entries.contains(where: { $0.kind.isAdapter }) {
+                    reason = ready ? "這些指令由 CC2Codex 新增。選一個複製，再貼到 Codex 叫用。" : "同步後會新增可手動叫用的指令。"
+                } else {
+                    reason = ready ? "Codex 已載入，叫用時會讀取目前的原始檔。" : "同步後即可在 Codex 叫用。"
+                }
             }
             rows.append(
                 PluginView(
@@ -176,7 +188,8 @@ struct Plan: Sendable {
         removals = registry.records.keys.filter { !wanted.contains($0) && state.plugins[$0 + ownSuffix] == true }
             .sorted()
         dashboard = Dashboard(
-            items: rows, managerEnabled: managerEnabled, pendingRemoval: removals.count,
+            items: rows, options: registry.preferences, managerEnabled: managerEnabled,
+            pendingRemoval: removals.count,
             codexReady: warning == nil, warning: warning, updated: registry.updated)
     }
 }

@@ -8,7 +8,7 @@ struct MainWindow: View {
         VStack(spacing: 0) {
             HSplitView {
                 Sidebar(model: model)
-                    .frame(minWidth: 192, idealWidth: 212, maxWidth: 224)
+                    .frame(minWidth: 238, idealWidth: 252, maxWidth: 270)
                     .background(.bar)
                 PluginList(model: model)
                     .frame(minWidth: 264, idealWidth: 334, maxWidth: 360)
@@ -62,7 +62,7 @@ struct MainWindow: View {
             Button("取消所有連結", role: .destructive) { model.disconnect() }
             Button("保留", role: .cancel) {}
         } message: {
-            Text("只會移除 CC2Codex 建立的市集和外掛入口。原本的 Codex 及 Claude Code 外掛均會保留。")
+            Text("只會移除 CC2Codex 建立的市集與指令。原本的 Codex 及 Claude Code 外掛均會保留。")
         }
         .alert(
             "暫停這個外掛？",
@@ -73,7 +73,7 @@ struct MainWindow: View {
             Button("暫停並同步") { model.pause(row) }
             Button("取消", role: .cancel) {}
         } message: { row in
-            Text("同步時會移除 \(row.source.name) 的轉接入口。之後可從「已停用」恢復。")
+            Text("同步時會移除 \(row.source.name) 在 Codex 的指令。之後可從「已停用」恢復。")
         }
     }
 }
@@ -89,7 +89,7 @@ private struct Sidebar: View {
                     Text("\(model.snapshot?.verifiedCount ?? 0)")
                         .font(.system(size: 33, weight: .semibold, design: .rounded)).monospacedDigit()
                         .contentTransition(.numericText())
-                    Text("/ \(model.snapshot?.entryCount ?? 0) 個入口").foregroundStyle(.secondary)
+                    Text("/ \(model.snapshot?.entryCount ?? 0) 個技能與指令").foregroundStyle(.secondary)
                         .font(.callout).lineLimit(1).minimumScaleFactor(0.8)
                 }
                 ProgressView(
@@ -98,7 +98,7 @@ private struct Sidebar: View {
                 )
                 .tint(.teal).controlSize(.small).accessibilityLabel("技能與命令載入比例")
             }
-            .padding(.horizontal, 18).padding(.top, 22).padding(.bottom, 16)
+            .padding(.horizontal, 18).padding(.top, 18).padding(.bottom, 10)
             VStack(spacing: 3) {
                 ForEach(SectionFilter.allCases) { item in
                     let selected = item == model.filter
@@ -128,10 +128,7 @@ private struct Sidebar: View {
             Spacer()
             Divider().padding(.horizontal, 14)
             VStack(alignment: .leading, spacing: 10) {
-                Label("只同步技能和命令", systemImage: "lock.shield")
-                    .font(.callout.weight(.medium))
-                Text("原始檔留在本機。MCP 和掛鉤不會自動開啟。")
-                    .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                SyncOptionsPanel(model: model)
                 Menu {
                     Button("取消所有連結…", role: .destructive) { model.confirmRemoval = true }
                         .disabled(!model.canDisconnect)
@@ -144,6 +141,66 @@ private struct Sidebar: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading).padding(16)
         }
+    }
+}
+
+private struct SyncOptionsPanel: View {
+    let model: Workspace
+
+    private var example: PluginView? {
+        let choices = model.all.filter { $0.linked && $0.isAdapted }
+        return choices.first(where: { $0.source.entries.contains(where: { $0.kind == .lsp }) })
+            ?? choices.first(where: { $0.source.entries.contains(where: { $0.kind == .utility }) })
+            ?? choices.first
+    }
+
+    var body: some View {
+        let count = model.snapshot?.adapterCount ?? 0
+        let commands = model.snapshot?.extraCommands ?? 0
+        VStack(alignment: .leading, spacing: 5) {
+            OptionSwitch(label: "自動同步外掛清單", value: Binding(get: { model.options.autoSync }, set: model.setWatch))
+                .help("決定何時更新。關閉後會保留現有連結。")
+            Text("App 開著時，你在 Claude Code 安裝、更新或停用外掛，Codex 就會跟著更新。關閉後請按「同步至 Codex」。")
+                .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            Divider().padding(.vertical, 4)
+            OptionSwitch(
+                label: "替外掛補上 Codex 指令",
+                value: Binding(get: { model.options.manualAdapters }, set: model.setAdapters)
+            )
+            .help("決定哪些外掛可以叫用。開啟這個選項不會自動執行指令。")
+            if model.options.manualAdapters && commands > 0 {
+                Text("已替 \(count) 個原本沒有指令的外掛新增 \(commands) 個指令。關閉只會移除這些指令，外掛會保留。")
+                    .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                if let row = example, let entry = row.source.entries.first {
+                    Button {
+                        model.search = ""
+                        model.marketplace = nil
+                        model.filter = .adapted
+                        model.selection = row.id
+                    } label: {
+                        Text("查看範例　\(row.invocation(entry))").lineLimit(1).truncationMode(.middle)
+                    }.buttonStyle(.link).font(.caption)
+                        .help("顯示指令用法，不會執行指令。")
+                }
+            } else {
+                Text("讓原本沒有指令的外掛也能在 Codex 輸入 $ 叫用。關閉不會刪除外掛。")
+                    .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .disabled(!model.canSync)
+    }
+}
+
+private struct OptionSwitch: View {
+    let label: LocalizedStringResource
+    @Binding var value: Bool
+    var body: some View {
+        Toggle(isOn: $value) {
+            Text(label).font(.callout.weight(.medium)).fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .toggleStyle(.switch).controlSize(.small)
+        .accessibilityLabel(Text(label))
     }
 }
 

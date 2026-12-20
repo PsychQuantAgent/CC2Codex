@@ -19,5 +19,5 @@ for f in expected:
     else:
         assert f.read_bytes()==(root/f).read_bytes(), f
     assert b'/Users/' not in f.read_bytes()
-print('已核對獨立 Codex 外掛及三個管理入口。')
+print('已核對獨立 Codex 外掛及四個管理入口。')
 PYTHON
