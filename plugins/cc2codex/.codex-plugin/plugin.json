@@ -1,0 +1,11 @@
+{
+  "description" : "將本機 Claude Code 的技能與命令連結到 Codex。",
+  "interface" : {
+    "category" : "Development",
+    "displayName" : "CC2Codex",
+    "shortDescription" : "將本機 Claude Code 的技能與命令連結到 Codex。"
+  },
+  "name" : "cc2codex",
+  "skills" : "./skills/",
+  "version" : "0.1.0"
+}

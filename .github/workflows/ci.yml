@@ -1,0 +1,33 @@
+name: CC2Codex
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  macos:
+    runs-on: macos-26
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+      - name: 確認版本與資源
+        run: |
+          for file in scripts/*.sh; do /bin/bash -n "$file" || exit 1; done
+          plutil -lint Resources/Info.plist
+          python3 -m json.tool Resources/CC2Codex.icon/icon.json >/dev/null
+      - name: 執行測試
+        run: swift test
+      - name: 檢查 App、CLI 與安裝程式
+        run: |
+          /bin/bash scripts/build-app.sh
+          /bin/bash scripts/build-installer.sh
+          /bin/bash scripts/check-plugin.sh .build/CC2Codex.app/Contents/Helpers/cc2codex
+      - name: 測試實際的 Codex 外掛載入和回復
+        run: |
+          npm install --prefix "$RUNNER_TEMP/codex-cli" --no-audit --no-fund @openai/codex@0.179.0
+          export PATH="$RUNNER_TEMP/codex-cli/node_modules/.bin:$PATH"
+          codex --version
+          /bin/bash scripts/test-codex.sh "$PWD/.build/CC2Codex.app/Contents/Helpers/cc2codex"

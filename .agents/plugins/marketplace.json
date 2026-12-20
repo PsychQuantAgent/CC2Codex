@@ -1,0 +1,20 @@
+{
+  "interface" : {
+    "displayName" : "CC2Codex"
+  },
+  "name" : "cc2codex",
+  "plugins" : [
+    {
+      "category" : "Development",
+      "name" : "cc2codex",
+      "policy" : {
+        "authentication" : "ON_INSTALL",
+        "installation" : "AVAILABLE"
+      },
+      "source" : {
+        "path" : "./plugins/cc2codex",
+        "source" : "local"
+      }
+    }
+  ]
+}
