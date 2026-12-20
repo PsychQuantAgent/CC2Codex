@@ -2,7 +2,7 @@ import Foundation
 
 enum Management {
     static let entries = [
-        ("settings", "查看或設定 CC2Codex 的自動同步和自動轉接選項，執行外部操作仍須本人確認。"),
+        ("settings", "調整外掛清單的更新時機，或讓沒有現成指令的外掛也能在 Codex 叫用。"),
         ("status", "列出 Claude Code 外掛在 Codex 的載入狀態，找出尚未同步或需要另外設定的項目。"),
         ("sync", "同步這台 Mac 上啟用的 Claude Code 技能與命令到 Codex，保留既有原生外掛。"),
         ("use", "從本機查找並使用指定的 Claude Code 技能或命令。適合清單太長或不確定叫用名稱時。"),
@@ -10,7 +10,7 @@ enum Management {
 
     static func content(_ entry: Entry, tool: String) -> String {
         let intro = """
-            使用這台 Mac 的 CC2Codex。若 command 找不到，請確認已安裝 CC2Codex.app，
+            使用這台 Mac 的 CC2Codex。若找不到命令列工具，請確認已安裝 CC2Codex.app，
             也可從個人或共用「應用程式」資料夾中的 CC2Codex.app/Contents/Helpers/cc2codex 執行。
             路徑與外掛內容屬於使用者的本機資料，勿上傳或寫入公開文件。
             """
@@ -19,7 +19,7 @@ enum Management {
         case "settings":
             content = """
                 執行 \(tool) settings 讀取設定。只有使用者明確要求變更時才使用 settings --watch on 或 settings --adapters on，關閉時改用 off。
-                --watch 只在圖形 App 開啟時偵測變更。--adapters 只建立手動入口，並沒有允許執行任何 MCP、掛鉤或語言伺服器。
+                --watch 決定何時更新清單，只在 CC2Codex 開啟時偵測變更。--adapters 決定是否替外掛補上 Codex 指令。關閉只會移除額外指令，保留原始外掛。執行 MCP、掛鉤和語言伺服器仍需每次確認。
                 """
         case "sync":
             content = """

@@ -158,14 +158,17 @@ private struct SyncOptionsPanel: View {
         let count = model.snapshot?.adapterCount ?? 0
         let commands = model.snapshot?.extraCommands ?? 0
         VStack(alignment: .leading, spacing: 5) {
-            OptionSwitch(label: "自動同步外掛清單", value: Binding(get: { model.options.autoSync }, set: model.setWatch))
-                .help("決定何時更新。關閉後會保留現有連結。")
+            OptionSwitch(
+                label: "自動同步外掛清單",
+                value: Binding(get: { model.options.autoSync }, set: { value in model.setWatch(value) })
+            )
+            .help("決定何時更新。關閉後會保留現有連結。")
             Text("App 開著時，你在 Claude Code 安裝、更新或停用外掛，Codex 就會跟著更新。關閉後請按「同步至 Codex」。")
                 .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             Divider().padding(.vertical, 4)
             OptionSwitch(
                 label: "替外掛補上 Codex 指令",
-                value: Binding(get: { model.options.manualAdapters }, set: model.setAdapters)
+                value: Binding(get: { model.options.manualAdapters }, set: { value in model.setAdapters(value) })
             )
             .help("決定哪些外掛可以叫用。開啟這個選項不會自動執行指令。")
             if model.options.manualAdapters && commands > 0 {

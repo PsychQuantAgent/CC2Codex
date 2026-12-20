@@ -72,7 +72,15 @@ struct PackagePlan: Sendable {
     let source: String
     let version: String
     let entries: [Entry]
-    var record: CatalogRecord { CatalogRecord(source: source, version: version, entries: entries.map(\.name)) }
+    var record: CatalogRecord {
+        let revision =
+            source == Bridge.managerID
+            ? version + "-"
+                + Bridge.digest(
+                    entries.map { $0.summary + Management.content($0, tool: "cc2codex") }.joined(separator: "\n"))
+            : version
+        return CatalogRecord(source: source, version: revision, entries: entries.map(\.name))
+    }
 
     init(alias: String, source: String, entries: [Entry], renderer: URL) {
         self.alias = alias

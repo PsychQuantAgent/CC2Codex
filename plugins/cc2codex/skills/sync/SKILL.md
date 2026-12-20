@@ -3,7 +3,7 @@ name: sync
 description: "同步這台 Mac 上啟用的 Claude Code 技能與命令到 Codex，保留既有原生外掛。"
 ---
 
-使用這台 Mac 的 CC2Codex。若 command 找不到，請確認已安裝 CC2Codex.app，
+使用這台 Mac 的 CC2Codex。若找不到命令列工具，請確認已安裝 CC2Codex.app，
 也可從個人或共用「應用程式」資料夾中的 CC2Codex.app/Contents/Helpers/cc2codex 執行。
 路徑與外掛內容屬於使用者的本機資料，勿上傳或寫入公開文件。
 
